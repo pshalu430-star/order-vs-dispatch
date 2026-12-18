@@ -150,6 +150,7 @@ $("#loginForm").addEventListener("submit", async e => {
     if (!ok) {
       if (++fails >= 5) { lockUntil = Date.now() + 30000; fails = 0; }
       err.textContent = u && !u.active ? "This account is disabled. Contact your admin." : "Invalid username or password.";
+      $("#lReset").hidden = false;
       form.classList.remove("shake"); void form.offsetWidth; form.classList.add("shake");
       return;
     }
@@ -160,6 +161,12 @@ $("#loginForm").addEventListener("submit", async e => {
   } catch (x) { err.textContent = "Sign-in failed: " + x.message; }
   finally { btn.disabled = false; }
 });
+
+$("#lReset").onclick = () => {
+  if (!confirm("Is device par saved users/settings delete honge aur default login (admin / admin123) wapas aa jayega. Continue?")) return;
+  try { localStorage.removeItem("ovd_cfg"); localStorage.removeItem(SKEY); sessionStorage.removeItem(SKEY); } catch { }
+  location.reload();
+};
 
 function logout() {
   endSession(); ME = null; RAW = []; SCOPED = []; VIEW = []; clearTimeout(timer); clearInterval(timer);
