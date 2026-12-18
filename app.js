@@ -264,7 +264,9 @@ function setData(rows, label) {
 
 /* loading from sources */
 let timer = null, LOAD_ERR = "";
-const getUrl = () => (canSource() && LS.get("ovd_url", "")) || CFG.sheetUrl || "";
+/* Default data source: used on every device/browser until an admin sets another one in Admin panel */
+const DEFAULT_SHEET = "https://docs.google.com/spreadsheets/d/10MSB0okApaMNOLQS8OsJ7c1uOlR-_mFanMs0gUVm7-Q/edit?gid=0#gid=0";
+const getUrl = () => (canSource() && LS.get("ovd_url", "")) || CFG.sheetUrl || DEFAULT_SHEET;
 const getRefresh = () => (canSource() && LS.get("ovd_refresh", null)) ?? CFG.refresh ?? 0;
 
 async function loadUrl(url, quiet) {
