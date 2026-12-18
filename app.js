@@ -164,8 +164,8 @@ $("#loginForm").addEventListener("submit", async e => {
 
 $("#lReset").onclick = () => {
   if (!confirm("Is device par saved users/settings delete honge aur default login (admin / admin123) wapas aa jayega. Continue?")) return;
-  try { localStorage.removeItem("ovd_cfg"); localStorage.removeItem(SKEY); sessionStorage.removeItem(SKEY); } catch { }
-  location.reload();
+  try { Object.keys(localStorage).filter(k => k.startsWith("ovd_")).forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); } catch { }
+  location.replace(location.pathname + "?r=" + Date.now());
 };
 
 function logout() {
