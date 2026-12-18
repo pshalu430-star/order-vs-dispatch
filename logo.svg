@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 60" role="img" aria-label="Company logo placeholder"><rect x="2" y="8" width="44" height="44" rx="12" fill="#1d4ed8"/><path d="M12 40l9-11 7 7 11-15" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><text x="58" y="38" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#1e3a8a">YOUR LOGO</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 64" role="img" aria-label="Order vs Dispatch">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#1e3a8a"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="4" width="56" height="56" rx="15" fill="url(#g)"/>
+  <path d="M30 14 44 21v14L30 42 16 35V21z" fill="#fff" fill-opacity=".95"/>
+  <path d="M16 21 30 28 44 21M30 28v14" fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="14" y="47" width="6" height="7" rx="1.5" fill="#93c5fd"/>
+  <rect x="24" y="44" width="6" height="10" rx="1.5" fill="#bfdbfe"/>
+  <rect x="34" y="41" width="6" height="13" rx="1.5" fill="#fff"/>
+  <path d="M44 48h8m0 0-3-3m3 3-3 3" fill="none" stroke="#fbbf24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="70" y="30" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="800" fill="#1e3a8a" letter-spacing=".5">ORDER <tspan fill="#2563eb">vs</tspan></text>
+  <text x="70" y="52" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="800" fill="#1e3a8a" letter-spacing=".5">DISPATCH</text>
+</svg>
