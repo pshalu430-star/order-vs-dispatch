@@ -203,3 +203,9 @@ dialog::backdrop{background:rgba(15,23,42,.5);backdrop-filter:blur(3px)}
 @media (max-width:380px){.kpis{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{.side,.top .actions,.filters,#menuBtn{display:none!important}#app{display:block}}
+
+/* password eye toggle */
+.pwwrap{position:relative;display:block;width:100%}
+.pwwrap input{width:100%;padding-right:44px}
+.pwwrap .eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;display:grid;place-items:center;border:0;background:transparent;color:#64748b;border-radius:8px;cursor:pointer}
+.pwwrap .eye:hover{background:#eef2ff;color:#2563eb}

@@ -631,7 +631,17 @@ $("#teamExport").onclick = () => {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ type: "team", manager: ME.username, users: teamOf() }, null, 2)], { type: "application/json" }));
   a.download = `team_${ME.username}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
-$("#uGen").onclick = () => { const cs = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"; $("#uPass").value = Array.from(crypto.getRandomValues(new Uint8Array(10)), n => cs[n % cs.length]).join(""); };
+/* eye toggle on every password field */
+document.querySelectorAll('input[type="password"]').forEach(inp => {
+  const w = document.createElement("span"); w.className = "pwwrap";
+  inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+  const b = document.createElement("button"); b.type = "button"; b.className = "eye"; b.setAttribute("aria-label", "Show password"); b.title = "Show / hide password";
+  const OPEN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const SHUT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.4 10.4 0 0 1 12 19C5.6 19 2 12 2 12a18 18 0 0 1 4.1-5M9.9 5.2A9.7 9.7 0 0 1 12 5c6.4 0 10 7 10 7a18 18 0 0 1-2.2 3.2M1 1l22 22M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+  b.innerHTML = OPEN;
+  b.onclick = () => { const show = inp.type === "password"; inp.type = show ? "text" : "password"; b.innerHTML = show ? SHUT : OPEN; b.setAttribute("aria-label", show ? "Hide password" : "Show password"); inp.focus(); };
+  w.appendChild(b);
+});
 $("#uPreset").onchange = e => {
   const p = PRESETS[e.target.value]; if (!p) return;
   $$("#uPages input").forEach(i => i.checked = p.pages.includes(i.value));
