@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#5b5ef4">
+<meta name="robots" content="noindex">
+<title>OrderFlow – Order vs Dispatch</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%235b5ef4'/%3E%3Cpath d='M8 20l5-6 4 4 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem('ovd_theme');if(t)t=JSON.parse(t);if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="bar"></div>
+
+<!-- ============ LOGIN ============ -->
+<main id="login" class="login" hidden>
+  <form id="loginForm" class="login-card" autocomplete="on">
+    <span class="logo" id="loginLogo"></span>
+    <div><h1>Welcome back</h1><p class="help">Sign in to the Order vs Dispatch dashboard</p></div>
+    <label class="field">Username<input id="lUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+    <label class="field">Password<input id="lPass" name="password" type="password" autocomplete="current-password" required></label>
+    <label class="check"><input type="checkbox" id="lRemember"> Keep me signed in on this device</label>
+    <p class="err" id="lErr" role="alert"></p>
+    <button class="btn primary" id="lBtn">Sign in</button>
+  </form>
+</main>
+
+<!-- ============ APP ============ -->
+<div id="app" hidden>
+  <aside class="side" id="side">
+    <div class="brand"><span class="logo" id="brandLogo"></span><div><b>OrderFlow</b><small>Order vs Dispatch</small></div></div>
+    <nav id="nav" aria-label="Main"></nav>
+    <div class="side-foot">
+      <div class="me"><span class="avatar" id="meAv"></span><div><b id="meName"></b><small id="meRole"></small></div></div>
+      <div class="foot-btns"><button class="btn sm" id="acctBtn"></button><button class="btn sm" id="logoutBtn"></button></div>
+    </div>
+  </aside>
+  <div id="scrim"></div>
+
+  <div class="main">
+    <header class="top">
+      <button class="icon-btn" id="menuBtn" aria-label="Open menu"></button>
+      <div class="ttl"><h1 id="pageTitle"></h1><p id="pageSub"></p></div>
+      <div class="actions">
+        <button class="btn" id="filterBtn"><span id="filterIco"></span><span class="t">Filters</span><span class="badge" id="fCount" hidden></span></button>
+        <button class="icon-btn" id="refreshBtn" title="Reload data" aria-label="Reload data"></button>
+        <button class="icon-btn" id="sourceBtn" title="Data source" aria-label="Data source"></button>
+        <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme"></button>
+      </div>
+    </header>
+
+    <div class="content">
+      <div id="notice"></div>
+      <section class="filters" id="filters" hidden></section>
+
+      <!-- Empty / no access -->
+      <section class="card empty" id="v-empty" hidden></section>
+
+      <!-- Overview -->
+      <section class="view" id="v-overview" hidden>
+        <div class="kpis" id="kpis"></div>
+        <div class="grid" style="margin-top:16px">
+          <div class="card s8"><div class="card-h"><h3>Monthly order vs dispatch</h3><span class="hint">Line = fulfilment %</span></div><div class="chart"><canvas id="chMonth"></canvas></div></div>
+          <div class="card s4"><div class="card-h"><h3>Order status</h3><span class="hint">by number of orders</span></div><div class="chart"><canvas id="chStatus"></canvas></div></div>
+          <div class="card s6 half"><div class="card-h"><h3>Region</h3><span class="hint">order vs dispatch value</span></div><div class="chart"><canvas id="chRegion"></canvas></div></div>
+          <div class="card s6 half"><div class="card-h"><h3>Category</h3><span class="hint">order vs dispatch value</span></div><div class="chart"><canvas id="chCat"></canvas></div></div>
+        </div>
+      </section>
+
+      <!-- Analysis -->
+      <section class="view" id="v-analysis" hidden>
+        <div class="grid">
+          <div class="card s6 half"><div class="card-h"><h3>Top 10 customers by pending value</h3></div><div class="chart"><canvas id="chCust"></canvas></div></div>
+          <div class="card s6 half"><div class="card-h"><h3>Pending value ageing</h3><span class="hint" id="ageHint"></span></div><div class="chart"><canvas id="chAge"></canvas></div></div>
+          <div class="card s6 half"><div class="card-h"><h3>Fulfilment % by salesperson</h3></div><div class="chart"><canvas id="chSales"></canvas></div></div>
+          <div class="card s6 half"><div class="card-h"><h3>Warehouse</h3><span class="hint">order vs dispatch value</span></div><div class="chart"><canvas id="chWh"></canvas></div></div>
+          <div class="card s6 half"><div class="card-h"><h3>Top 10 states by order value</h3></div><div class="chart"><canvas id="chState"></canvas></div></div>
+          <div class="card s6 half"><div class="card-h"><h3>Avg dispatch lead time</h3><span class="hint">days, by transporter</span></div><div class="chart"><canvas id="chTrans"></canvas></div></div>
+        </div>
+      </section>
+
+      <!-- Orders -->
+      <section class="view card" id="v-orders" hidden>
+        <div class="toolbar">
+          <input class="search" id="oSearch" type="search" placeholder="Search order, customer, product…" aria-label="Search orders">
+          <div class="seg" id="oSeg"><button data-s="" class="on">All</button><button data-s="Pending">Pending</button><button data-s="Partial">Partial</button><button data-s="Dispatched">Dispatched</button></div>
+          <button class="btn" id="oExport" style="margin-left:auto"></button>
+        </div>
+        <div id="oTable"></div>
+      </section>
+
+      <!-- Customers -->
+      <section class="view card" id="v-customers" hidden>
+        <div class="toolbar">
+          <input class="search" id="cSearch" type="search" placeholder="Search customer…" aria-label="Search customers">
+          <button class="btn" id="cExport" style="margin-left:auto"></button>
+        </div>
+        <div id="cTable"></div>
+      </section>
+
+      <!-- Admin -->
+      <section class="view" id="v-admin" hidden>
+        <div id="adminBanner"></div>
+        <div class="grid">
+          <div class="card s12">
+            <div class="card-h"><h3>Users &amp; access</h3><button class="btn primary sm" id="addUserBtn"></button></div>
+            <div id="userList"></div>
+          </div>
+          <div class="card s6 half">
+            <div class="card-h"><h3>Data source</h3></div>
+            <p class="help" id="srcSummary" style="margin-bottom:12px"></p>
+            <button class="btn" id="adminSrc"></button>
+          </div>
+          <div class="card s6 half">
+            <div class="card-h"><h3>Backup &amp; publish</h3></div>
+            <p class="help" style="margin-bottom:12px">Users live in this browser until you publish them. Download <b>users.json</b>, put it next to <b>index.html</b> in your GitHub repo and commit — every device then sees the same users.</p>
+            <div class="row">
+              <button class="btn" id="dlCfg"></button>
+              <button class="btn" id="impCfg"></button>
+              <button class="btn danger" id="resetLocal">Reset local changes</button>
+              <input type="file" id="impFile" accept=".json,application/json" hidden>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ============ DIALOGS ============ -->
+<dialog id="dlgSource"><form id="srcForm" class="dlg" autocomplete="off">
+  <div class="dlg-h"><h2>Data source</h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="dlg-b">
+    <label class="field">Google Sheet link<input id="srcUrl" type="url" inputmode="url" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
+    <p class="help">Share the sheet as <b>Anyone with the link → Viewer</b> (or File → Share → Publish to web → CSV) and paste the link.</p>
+    <label class="field">Auto-refresh<select id="srcRefresh"><option value="0">Off</option><option value="1">Every 1 minute</option><option value="5">Every 5 minutes</option><option value="15">Every 15 minutes</option></select></label>
+    <label class="check" id="srcGlobalWrap"><input type="checkbox" id="srcGlobal" checked> Use as default source for all users</label>
+    <div class="row"><button type="button" class="btn" id="srcFile">Upload CSV</button><button type="button" class="btn" id="srcSample">Load sample data</button><input type="file" id="srcFileIn" accept=".csv,text/csv" hidden></div>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save &amp; load</button></div>
+</form></dialog>
+
+<dialog id="dlgUser"><form id="userForm" class="dlg" autocomplete="off">
+  <div class="dlg-h"><h2 id="userTitle">Add user</h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="dlg-b">
+    <div class="two">
+      <label class="field">Full name<input id="uName" required maxlength="60"></label>
+      <label class="field">Username<input id="uUser" required maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}" title="3–30 letters, numbers, . _ -" autocapitalize="none"></label>
+    </div>
+    <div class="two">
+      <label class="field">Password<span class="pw"><input id="uPass" autocomplete="new-password" style="flex:1"><button type="button" class="btn sm" id="uGen" style="height:40px">Generate</button></span></label>
+      <label class="field">Role<select id="uRole"><option value="user">User – custom access</option><option value="admin">Admin – full access</option></select></label>
+    </div>
+    <label class="switch"><input type="checkbox" id="uActive" checked><span></span> Account active</label>
+    <div id="accessBox" class="dlg-b" style="padding:0">
+      <div class="sec-h"><h4>Access</h4><select id="uPreset" aria-label="Access preset"><option value="">Quick preset…</option><option value="viewer">Viewer</option><option value="analyst">Analyst</option><option value="manager">Manager</option></select></div>
+      <div class="grp"><b>Pages</b><div class="chips" id="uPages"></div></div>
+      <div class="grp"><b>Regions<small>none selected = all regions</small></b><div class="chips" id="uRegions"></div></div>
+      <div class="grp"><b>Categories<small>none selected = all categories</small></b><div class="chips" id="uCats"></div></div>
+      <div class="grp"><b>Permissions</b>
+        <label class="switch"><input type="checkbox" id="uExport"><span></span> Can export CSV</label>
+        <label class="switch"><input type="checkbox" id="uSource"><span></span> Can change data source</label>
+      </div>
+    </div>
+    <p class="err" id="uErr" role="alert"></p>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save user</button></div>
+</form></dialog>
+
+<dialog id="dlgAcct"><form id="acctForm" class="dlg" autocomplete="off">
+  <div class="dlg-h"><h2>My account</h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="dlg-b">
+    <label class="field">Current password<input id="aOld" type="password" autocomplete="current-password" required></label>
+    <label class="field">New password (min 6)<input id="aNew" type="password" autocomplete="new-password" minlength="6" required></label>
+    <label class="field">Confirm new password<input id="aNew2" type="password" autocomplete="new-password" minlength="6" required></label>
+    <p class="err" id="aErr" role="alert"></p>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Change password</button></div>
+</form></dialog>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
