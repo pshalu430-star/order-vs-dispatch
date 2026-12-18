@@ -12,9 +12,13 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const INR = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const money = v => { const a = Math.abs(v); return a >= 1e7 ? "₹" + (v / 1e7).toFixed(2) + " Cr" : a >= 1e5 ? "₹" + (v / 1e5).toFixed(2) + " L" : "₹" + INR.format(v); };
+const INR2 = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = v => { const a = Math.abs(v); return a >= 1e7 ? "₹" + (v / 1e7).toFixed(2) + " Cr" : a >= 1e5 ? "₹" + (v / 1e5).toFixed(2) + " L" : "₹" + INR2.format(v); };
 const short = v => { const a = Math.abs(v); return a >= 1e7 ? (v / 1e7).toFixed(1) + "Cr" : a >= 1e5 ? (v / 1e5).toFixed(1) + "L" : a >= 1e3 ? (v / 1e3).toFixed(0) + "K" : String(v); };
-const pct = v => (isFinite(v) ? v : 0).toFixed(1) + "%";
+const pct = v => (isFinite(v) ? v : 0).toFixed(2) + "%";
+const ROLE_NAME = { admin: "System Admin", manager: "Manager", employee: "Order Employee" };
+const roleName = r => ROLE_NAME[r] || r;
+const SUBTITLE = "Figures calculate dynamically, formatted to 2 decimal places.";
 const sum = (a, k) => a.reduce((s, r) => s + r[k], 0);
 const uid = () => Math.random().toString(36).slice(2, 10);
 const initials = n => (n || "?").split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
@@ -26,12 +30,12 @@ const LS = {
 
 /* ---------- icons ---------- */
 const IC = {
-  logo: '<path d="M4 17l5-6 4 4 7-9"/><path d="M15 6h5v5"/>',
   overview: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   analysis: '<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>',
   orders: '<path d="M6 2h12l2 4v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6z"/><path d="M4 6h16"/><path d="M9 10h6"/>',
   customers: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.8c1.8.7 3 2.4 3.5 5.2"/>',
   admin: '<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M19 8v6M16 11h6"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
@@ -97,18 +101,26 @@ async function loadConfig() {
   CFG = local && (!file || (local.v || 0) >= (file.v || 0)) ? local : file;
   CFG ||= { v: 0, sheetUrl: "", refresh: 0, users: [], known: { regions: [], categories: [] } };
   CFG.users ||= []; CFG.known ||= { regions: [], categories: [] };
+  for (const u of CFG.users) { // migrate older saved configs
+    if (u.role === "user") u.role = "employee";
+    if (u.role === "admin" && /^administrator$/i.test(u.name)) u.name = "System Admin";
+  }
   if (!CFG.users.some(u => u.role === "admin")) {
     const salt = newSalt();
-    CFG.users.unshift({ id: uid(), username: "admin", name: "Administrator", role: "admin", active: true, salt, hash: await hashPw("admin123", salt), mustChange: true, access: { ...PRESETS.manager }, created: Date.now() });
+    CFG.users.unshift({ id: uid(), username: "admin", name: "System Admin", role: "admin", active: true, salt, hash: await hashPw("admin123", salt), mustChange: true, access: { ...PRESETS.manager }, created: Date.now() });
   }
 }
 const persist = () => LS.set("ovd_cfg", CFG);
 const saveCfg = () => { CFG.v = Date.now(); persist(); };
 
 const isAdmin = () => ME?.role === "admin";
+const isManager = () => ME?.role === "manager";
 const canExport = () => isAdmin() || !!ME?.access?.export;
 const canSource = () => isAdmin() || !!ME?.access?.source;
-const allowedPages = () => isAdmin() ? [...PAGES.map(p => p.id), "admin"] : PAGES.map(p => p.id).filter(id => ME?.access?.pages?.includes(id));
+const allowedPages = () => isAdmin() ? [...PAGES.map(p => p.id), "admin"]
+  : [...PAGES.map(p => p.id).filter(id => ME?.access?.pages?.includes(id)), ...(isManager() ? ["team"] : [])];
+/* who may the current user edit? admin: everyone; manager: only Order Employees they created */
+const canManage = u => isAdmin() || (isManager() && u.role === "employee" && u.createdBy === ME.id);
 
 /* session */
 const SKEY = "ovd_sess";
@@ -376,7 +388,7 @@ function mk(id, cfg) {
 const COL = () => ({ order: css("--order"), disp: css("--disp"), pend: css("--pend"), bad: css("--bad"), brand: css("--brand"), muted: css("--muted"), line: css("--line") });
 function baseOpts(c, o = {}) {
   const horiz = o.horizontal, money$ = o.fmt !== "plain";
-  const val = (x, ds) => ds.fmt === "pct" ? pct(x) : ds.fmt === "days" ? x + " d" : money(x);
+  const val = (x, ds) => ds.fmt === "pct" ? pct(x) : ds.fmt === "days" ? (+x).toFixed(2) + " days" : money(x);
   return {
     responsive: true, maintainAspectRatio: false, animation: { duration: 350 }, indexAxis: horiz ? "y" : "x",
     interaction: { mode: horiz ? "nearest" : "index", intersect: false },
@@ -441,7 +453,7 @@ function renderOverview() {
     ["Pending", money(T.pv), `${INR.format(Math.max(T.qo - T.qd, 0))} units pending`, "--pend", "clock", spark(S(a => a.pv), "--pend")],
     ["Fulfilment", pct(fr), `Qty basis ${pct(T.qo ? T.qd / T.qo * 100 : 0)}`, "--disp", "target", ring(fr, "--disp")],
     ["Open orders", INR.format(T.open), `${pct(R.length ? T.open / R.length * 100 : 0)} of all orders`, "--bad", "box", spark(S(a => a.open), "--bad")],
-    ["Avg lead time", T.lead.toFixed(1) + " days", "order → dispatch", "--brand", "clock", spark(S(a => a.ln ? a.ls / a.ln : 0), "--brand")],
+    ["Avg lead time", T.lead.toFixed(2) + " days", "order → dispatch", "--brand", "clock", spark(S(a => a.ln ? a.ls / a.ln : 0), "--brand")],
     ["Aged > 30 days", money(T.aged), `pending, as of ${ymd(new Date(ANCHOR))}`, "--bad", "alert", ""]
   ];
   $("#kpis").innerHTML = K.map(([l, v, s, col, ic, extra]) => `<div class="card kpi" style="--c:var(${col})"><div class="l"><i>${ico(ic, 15)}</i>${l}</div><div class="v">${v}</div><div class="s">${s}</div>${extra}</div>`).join("");
@@ -471,7 +483,7 @@ function renderAnalysis() {
   mk("chAge", { type: "bar", data: { labels: B.map(b => b[0]), datasets: [{ label: "Pending value", data: bv, backgroundColor: [c.disp, c.order, c.pend, "#f97316", c.bad], borderRadius: 6, maxBarThickness: 44 }] }, options: baseOpts(c, { legend: false }) });
 
   const sp = [...groupBy(R, r => r.sales)].map(([k, a]) => [k, a.ov ? a.dv / a.ov * 100 : 0]).sort((a, b) => b[1] - a[1]);
-  mk("chSales", { type: "bar", data: { labels: sp.map(x => x[0]), datasets: [{ label: "Fulfilment %", fmt: "pct", data: sp.map(x => +x[1].toFixed(1)), backgroundColor: c.brand, borderRadius: 6, maxBarThickness: 22 }] }, options: baseOpts(c, { horizontal: true, legend: false, axis: v => v + "%", scale: { max: 100 } }) });
+  mk("chSales", { type: "bar", data: { labels: sp.map(x => x[0]), datasets: [{ label: "Fulfilment %", fmt: "pct", data: sp.map(x => +x[1].toFixed(2)), backgroundColor: c.brand, borderRadius: 6, maxBarThickness: 22 }] }, options: baseOpts(c, { horizontal: true, legend: false, axis: v => v + "%", scale: { max: 100 } }) });
 
   bar2("chWh", groupBy(R.filter(r => r.wh), r => r.wh));
   bar2("chState", groupBy(R, r => r.state), true, 10);
@@ -515,7 +527,7 @@ const oCols = [
   { key: "id", label: "Order", val: r => r.id }, { key: "ds", label: "Date", val: r => r.ds }, { key: "customer", label: "Customer", val: r => r.customer },
   { key: "region", label: "Region", val: r => r.region }, { key: "cat", label: "Category", val: r => r.cat }, { key: "product", label: "Product", val: r => r.product },
   { key: "qo", label: "Qty ord.", num: 1, val: r => r.qo, fmt: INR.format }, { key: "qd", label: "Qty disp.", num: 1, val: r => r.qd, fmt: INR.format },
-  { key: "ov", label: "Order ₹", num: 1, val: r => r.ov, fmt: INR.format }, { key: "pv", label: "Pending ₹", num: 1, val: r => r.pv, fmt: INR.format },
+  { key: "ov", label: "Order ₹", num: 1, val: r => r.ov, fmt: INR2.format }, { key: "pv", label: "Pending ₹", num: 1, val: r => r.pv, fmt: INR2.format },
   { key: "status", label: "Status", val: r => r.status, html: r => tag(r.status) }
 ];
 let oTable, oStatus = "";
@@ -534,8 +546,8 @@ function renderOrders() {
 /* customers */
 const cCols = [
   { key: "customer", label: "Customer", val: r => r.customer }, { key: "region", label: "Region", val: r => r.region },
-  { key: "n", label: "Orders", num: 1, val: r => r.n, fmt: INR.format }, { key: "ov", label: "Order ₹", num: 1, val: r => r.ov, fmt: INR.format },
-  { key: "dv", label: "Dispatched ₹", num: 1, val: r => r.dv, fmt: INR.format }, { key: "pv", label: "Pending ₹", num: 1, val: r => r.pv, fmt: INR.format },
+  { key: "n", label: "Orders", num: 1, val: r => r.n, fmt: INR.format }, { key: "ov", label: "Order ₹", num: 1, val: r => r.ov, fmt: INR2.format },
+  { key: "dv", label: "Dispatched ₹", num: 1, val: r => r.dv, fmt: INR2.format }, { key: "pv", label: "Pending ₹", num: 1, val: r => r.pv, fmt: INR2.format },
   { key: "fr", label: "Fulfilment", num: 1, val: r => r.fr, html: r => `<span class="meter"><i><b style="width:${Math.min(100, r.fr).toFixed(0)}%"></b></i>${pct(r.fr)}</span>` }
 ];
 let cTable;
@@ -554,18 +566,27 @@ function renderCustomers() {
 /* ============================================================
    ADMIN PANEL
    ============================================================ */
+const teamOf = () => CFG.users.filter(u => u.role === "employee" && u.createdBy === ME.id);
 function renderAdmin() {
-  $("#adminBanner").innerHTML = CFG.v > FILE_V ? `<div class="notice" style="margin-bottom:16px"><span><b>Unpublished changes.</b> Users and settings are saved in this browser only. Download <b>users.json</b> and commit it to your repo so other devices get them.</span><button class="btn sm" id="bannerDl">Download users.json</button></div>` : "";
+  const adm = isAdmin();
+  $$("[data-admin-only]").forEach(el => el.hidden = !adm);
+  $("#usersTitle").textContent = adm ? "Users & access" : "Order Employees";
+  $("#addUserBtn").innerHTML = ico("plus", 14) + (adm ? " Add user" : " Add Order Employee");
+  $("#teamExport").hidden = adm; $("#teamExport").innerHTML = ico("down", 14) + " Export team file";
+  $("#adminBanner").innerHTML = adm
+    ? (CFG.v > FILE_V ? `<div class="notice" style="margin-bottom:16px"><span><b>Unpublished changes.</b> Users and settings are saved in this browser only. Download <b>users.json</b> and commit it to your repo so other devices get them.</span><button class="btn sm" id="bannerDl">Download users.json</button></div>` : "")
+    : `<div class="notice" style="margin-bottom:16px"><span>Order Employees you create are saved in this browser. Click <b>Export team file</b> and send it to the System Admin so the accounts are published for all devices.</span></div>`;
   $("#bannerDl")?.addEventListener("click", downloadCfg);
   const src = getUrl();
   $("#srcSummary").textContent = src ? `Default source: ${src.length > 70 ? src.slice(0, 70) + "…" : src}. Auto-refresh: ${+getRefresh() ? "every " + getRefresh() + " min" : "off"}.` : "No Google Sheet connected yet. Click below to paste your sheet link.";
   const when = t => t ? new Date(t).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "Never";
   const summ = u => u.role === "admin" ? '<div class="mini"><span>Full access</span></div>' :
     `<div class="mini">${(u.access.pages.length ? u.access.pages.map(p => `<span>${esc(p)}</span>`).join("") : "<span>No pages</span>")}<span>${u.access.regions.length ? esc(u.access.regions.join(", ")) : "All regions"}</span><span>${u.access.categories.length ? esc(u.access.categories.join(", ")) : "All categories"}</span>${u.access.export ? "<span>Export</span>" : ""}${u.access.source ? "<span>Source</span>" : ""}</div>`;
-  $("#userList").innerHTML = `<div class="tw"><table class="tbl cards"><thead><tr><th>User</th><th>Role</th><th>Access</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>` +
-    CFG.users.map(u => `<tr>
+  const list = adm ? CFG.users : teamOf();
+  $("#userList").innerHTML = !list.length ? '<p class="help" style="padding:24px;text-align:center">No Order Employees yet. Click “Add Order Employee” to create one.</p>' : `<div class="tw"><table class="tbl cards"><thead><tr><th>User</th><th>Role</th><th>Access</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>` +
+    list.map(u => `<tr>
       <td data-label="User"><div class="who"><span class="avatar">${esc(initials(u.name))}</span><div><b>${esc(u.name)}</b><small>@${esc(u.username)}${u.id === ME.id ? " · you" : ""}</small></div></div></td>
-      <td data-label="Role"><span class="tag ${u.role}">${u.role}</span></td>
+      <td data-label="Role"><span class="tag ${u.role}">${roleName(u.role)}</span></td>
       <td data-label="Access">${summ(u)}</td>
       <td data-label="Status"><span class="tag ${u.active ? "on" : "off"}">${u.active ? "Active" : "Disabled"}</span></td>
       <td data-label="Last sign-in">${when(u.last)}</td>
@@ -573,6 +594,7 @@ function renderAdmin() {
 }
 $("#userList").addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b) return; const u = CFG.users.find(x => x.id === b.dataset.id); if (!u) return;
+  if (!canManage(u)) return toast("You can only manage Order Employees you created.", "err");
   if (b.dataset.act === "edit") openUser(u);
   if (b.dataset.act === "del") {
     if (u.role === "admin" && CFG.users.filter(x => x.role === "admin" && x.active).length < 2) return toast("Keep at least one active admin.", "err");
@@ -586,30 +608,41 @@ function chips(host, items, checked, name) {
 let editing = null;
 function openUser(u) {
   editing = u || null; $("#uErr").textContent = "";
-  $("#userTitle").textContent = u ? "Edit user" : "Add user";
+  $("#userTitle").textContent = (u ? "Edit " : "Add ") + (isAdmin() ? "user" : "Order Employee");
+  const roles = isAdmin() ? ["admin", "manager", "employee"] : ["employee"];
+  $("#uRole").innerHTML = roles.map(r => `<option value="${r}">${roleName(r)}</option>`).join(""); $("#uRole").disabled = roles.length < 2;
   $("#uName").value = u?.name || ""; $("#uUser").value = u?.username || ""; $("#uPass").value = ""; $("#uPass").placeholder = u ? "Leave blank to keep current" : "Min 6 characters";
   $("#uPass").required = !u;
-  $("#uRole").value = u?.role || "user"; $("#uActive").checked = u ? u.active : true;
-  const a = u?.access || PRESETS.analyst;
-  const regs = [...new Set([...CFG.known.regions, ...RAW.map(r => r.region), ...a.regions])].filter(v => v && v !== "—").sort();
-  const cats = [...new Set([...CFG.known.categories, ...RAW.map(r => r.cat), ...a.categories])].filter(v => v && v !== "—").sort();
-  chips($("#uPages"), PAGES.map(p => p.id), a.pages, "pg"); chips($("#uRegions"), regs, a.regions, "rg"); chips($("#uCats"), cats, a.categories, "ct");
-  $("#uExport").checked = !!a.export; $("#uSource").checked = !!a.source; $("#uPreset").value = "";
+  $("#uRole").value = u?.role || "employee"; $("#uActive").checked = u ? u.active : true;
+  const a = u?.access || PRESETS.analyst, mgr = !isAdmin(), my = ME.access;
+  /* a Manager can only hand out what they have themselves */
+  const regs = mgr && my.regions.length ? my.regions : [...new Set([...CFG.known.regions, ...RAW.map(r => r.region), ...a.regions])].filter(v => v && v !== "—").sort();
+  const cats = mgr && my.categories.length ? my.categories : [...new Set([...CFG.known.categories, ...RAW.map(r => r.cat), ...a.categories])].filter(v => v && v !== "—").sort();
+  const pgs = PAGES.map(p => p.id).filter(id => !mgr || my.pages.includes(id));
+  chips($("#uPages"), pgs, u ? a.pages : (mgr ? pgs : a.pages), "pg"); chips($("#uRegions"), regs, a.regions, "rg"); chips($("#uCats"), cats, a.categories, "ct");
+  $("#uExport").disabled = mgr && !my.export; $("#uSource").disabled = mgr && !my.source;
+  $("#uExport").checked = !!a.export && !$("#uExport").disabled; $("#uSource").checked = !!a.source && !$("#uSource").disabled; $("#uPreset").value = "";
   $("#accessBox").hidden = $("#uRole").value === "admin";
   $("#dlgUser").showModal();
 }
 $("#addUserBtn").onclick = () => openUser(null);
 $("#uRole").onchange = () => $("#accessBox").hidden = $("#uRole").value === "admin";
+$("#teamExport").onclick = () => {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ type: "team", manager: ME.username, users: teamOf() }, null, 2)], { type: "application/json" }));
+  a.download = `team_${ME.username}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
 $("#uGen").onclick = () => { const cs = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"; $("#uPass").value = Array.from(crypto.getRandomValues(new Uint8Array(10)), n => cs[n % cs.length]).join(""); };
 $("#uPreset").onchange = e => {
   const p = PRESETS[e.target.value]; if (!p) return;
   $$("#uPages input").forEach(i => i.checked = p.pages.includes(i.value));
-  $("#uExport").checked = p.export; $("#uSource").checked = p.source;
+  $("#uExport").checked = p.export && !$("#uExport").disabled; $("#uSource").checked = p.source && !$("#uSource").disabled;
 };
 $("#userForm").addEventListener("submit", async e => {
   e.preventDefault(); const err = $("#uErr"); err.textContent = "";
   try {
-    const name = $("#uName").value.trim(), username = $("#uUser").value.trim(), pw = $("#uPass").value, role = $("#uRole").value, active = $("#uActive").checked;
+    const name = $("#uName").value.trim(), username = $("#uUser").value.trim(), pw = $("#uPass").value, active = $("#uActive").checked;
+    const role = isAdmin() ? $("#uRole").value : "employee"; // a Manager can only ever create Order Employees
+    if (editing && !canManage(editing)) return err.textContent = "You are not allowed to edit this user.";
     if (!/^[A-Za-z0-9._-]{3,30}$/.test(username)) return err.textContent = "Username: 3–30 letters, numbers, . _ -";
     if (CFG.users.some(x => x.id !== editing?.id && x.username.toLowerCase() === username.toLowerCase())) return err.textContent = "That username is already taken.";
     if ((!editing || pw) && pw.length < 6) return err.textContent = "Password must be at least 6 characters.";
@@ -617,8 +650,15 @@ $("#userForm").addEventListener("submit", async e => {
     if (editing && editing.role === "admin" && (role !== "admin" || !active) && !others) return err.textContent = "Keep at least one active admin.";
     if (editing && editing.id === ME.id && !active) return err.textContent = "You cannot disable your own account.";
     const vals = n => $$(`input[name=${n}]:checked`).map(i => i.value);
-    const access = role === "admin" ? { ...PRESETS.manager } : { pages: vals("pg"), regions: vals("rg"), categories: vals("ct"), export: $("#uExport").checked, source: $("#uSource").checked };
-    const u = editing || { id: uid(), created: Date.now() };
+    let access = role === "admin" ? { ...PRESETS.manager } : { pages: vals("pg"), regions: vals("rg"), categories: vals("ct"), export: $("#uExport").checked, source: $("#uSource").checked };
+    if (!isAdmin()) { // clamp to the Manager's own scope
+      const my = ME.access;
+      access = { pages: access.pages.filter(p => my.pages.includes(p)),
+        regions: my.regions.length ? (access.regions.length ? access.regions.filter(r => my.regions.includes(r)) : [...my.regions]) : access.regions,
+        categories: my.categories.length ? (access.categories.length ? access.categories.filter(r => my.categories.includes(r)) : [...my.categories]) : access.categories,
+        export: access.export && !!my.export, source: access.source && !!my.source };
+    }
+    const u = editing || { id: uid(), created: Date.now(), ...(isManager() ? { createdBy: ME.id } : {}) };
     Object.assign(u, { name, username, role, active, access });
     if (pw) { u.salt = newSalt(); u.hash = await hashPw(pw, u.salt); u.mustChange = false; }
     if (!editing) CFG.users.push(u);
@@ -635,6 +675,16 @@ $("#impFile").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   try {
     const j = JSON.parse(await f.text());
+    if (j.type === "team") { // team file from a Manager: merge Order Employees only
+      let added = 0, skipped = 0;
+      for (const t of j.users || []) {
+        if (t.role !== "employee" || !t.hash || !t.salt || !t.username) { skipped++; continue; }
+        const i = CFG.users.findIndex(x => x.id === t.id);
+        if (CFG.users.some(x => x.id !== t.id && x.username.toLowerCase() === t.username.toLowerCase())) { skipped++; continue; }
+        if (i >= 0) CFG.users[i] = t; else CFG.users.push(t); added++;
+      }
+      saveCfg(); renderAdmin(); return toast(`Team merged: ${added} account(s)` + (skipped ? `, ${skipped} skipped` : ""), "ok");
+    }
     if (!Array.isArray(j.users) || !j.users.some(u => u.role === "admin" && u.hash && u.salt)) throw new Error("File must contain users with at least one admin.");
     CFG = { v: 0, sheetUrl: "", refresh: 0, known: { regions: [], categories: [] }, ...j }; saveCfg();
     if (!CFG.users.some(u => u.id === ME.id && u.active)) { toast("Config imported. Please sign in again.", "ok"); return logout(); }
@@ -647,12 +697,13 @@ $("#resetLocal").onclick = () => { if (confirm("Discard changes made in this bro
    SHELL: nav, routing, theme, dialogs
    ============================================================ */
 let CUR = "overview";
-const TITLES = { overview: ["Overview", "Order vs dispatch at a glance"], analysis: ["Analysis", "Ageing, performance and logistics"], orders: ["Orders", "Every order with dispatch status"], customers: ["Customers", "Customer-wise fulfilment"], admin: ["Admin panel", "Manage users and access"] };
+const LABEL = { overview: "Overview", analysis: "Analysis", orders: "Orders", customers: "Customers", admin: "Admin panel", team: "My Team" };
+const SUBS = { admin: "Manage System Admins, Managers and Order Employees", team: "Create and manage your Order Employee accounts" };
 
 function setupShell() {
-  $("#nav").innerHTML = allowedPages().map(id => (id === "admin" ? '<div class="nav-sep">Administration</div>' : "") +
-    `<a href="#/${id}" data-p="${id}">${ico(id)}<span>${id === "admin" ? "Admin panel" : PAGES.find(p => p.id === id).label}</span></a>`).join("");
-  $("#meAv").textContent = initials(ME.name); $("#meName").textContent = ME.name; $("#meRole").textContent = ME.role;
+  $("#nav").innerHTML = allowedPages().map(id => (id === "admin" || id === "team" ? `<div class="nav-sep">${id === "admin" ? "Administration" : "Management"}</div>` : "") +
+    `<a href="#/${id}" data-p="${id}">${ico(id)}<span>${LABEL[id]}</span></a>`).join("");
+  $("#meAv").textContent = initials(ME.name); $("#meName").textContent = ME.name; $("#meRole").textContent = roleName(ME.role);
   $("#sourceBtn").hidden = !canSource();
   const fs = $("#filters"); if (!fs.children.length) buildFilters();
 }
@@ -668,10 +719,13 @@ function route() {
   if (!ok.includes(p)) p = ok[0];
   CUR = p; $$(".view").forEach(v => v.hidden = true); $("#v-empty").hidden = true;
   $$("#nav a").forEach(a => a.classList.toggle("active", a.dataset.p === p));
-  const [t, s] = TITLES[p] || ["", ""]; $("#pageTitle").textContent = t || "No access";
-  $("#pageSub").textContent = RAW.length && p !== "admin" ? `${SOURCE_LABEL} · ${INR.format(VIEW.length)} of ${INR.format(SCOPED.length)} rows · updated ${UPDATED?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : s;
-  document.title = (t ? t + " · " : "") + "OrderFlow";
-  const dataPage = p && p !== "admin";
+  const dataPage = p && p !== "admin" && p !== "team";
+  $("#pageEyebrow").textContent = p ? LABEL[p] : "";
+  $("#pageTitle").textContent = !p ? "No access" : dataPage ? "Order Vs Dispatch Dashboard" : LABEL[p];
+  $("#pageSub").textContent = dataPage ? SUBTITLE : (SUBS[p] || "");
+  /* row count / source / refresh time stay available as a tooltip */
+  $("#pageSub").title = RAW.length ? `${SOURCE_LABEL} · ${INR.format(VIEW.length)} of ${INR.format(SCOPED.length)} rows · updated ${UPDATED?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
+  document.title = (p ? LABEL[p] + " · " : "") + "Order Vs Dispatch Dashboard";
   $("#filters").hidden = !(dataPage && RAW.length); $("#filterBtn").hidden = !(dataPage && RAW.length);
   $("#refreshBtn").hidden = !dataPage;
   document.body.classList.remove("nav-open");
@@ -681,7 +735,7 @@ function route() {
     return showEmpty("db", src ? "Data load nahi hua" : "No data connected", src ? (LOAD_ERR || "Data abhi load nahi hua. Reload karein.") : canSource() ? "Paste your Google Sheet link to power the dashboard." : "An administrator has not connected a Google Sheet yet.",
       src ? [["Reload", () => loadUrl(src)], ...(canSource() ? [["Change source", openSource], ["Load sample data", loadSample]] : [])] : canSource() ? [["Connect Google Sheet", openSource], ["Load sample data", loadSample]] : []);
   }
-  $("#v-" + p).hidden = false;
+  $("#v-" + (p === "team" ? "admin" : p)).hidden = false;
   renderActive(); window.scrollTo(0, 0);
 }
 function showEmpty(icon, title, text, btns = []) {
@@ -691,9 +745,9 @@ function showEmpty(icon, title, text, btns = []) {
 }
 function renderActive() {
   if (!ME) return;
-  if (!$("#filters").hidden || RAW.length) { $("#pageSub").textContent = CUR !== "admin" && RAW.length ? `${SOURCE_LABEL} · ${INR.format(VIEW.length)} of ${INR.format(SCOPED.length)} rows · updated ${UPDATED?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : $("#pageSub").textContent; }
+  if (RAW.length && CUR !== "admin" && CUR !== "team") $("#pageSub").title = `${SOURCE_LABEL} · ${INR.format(VIEW.length)} of ${INR.format(SCOPED.length)} rows · updated ${UPDATED?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   notice();
-  requestAnimationFrame(() => ({ overview: renderOverview, analysis: renderAnalysis, orders: renderOrders, customers: renderCustomers, admin: renderAdmin }[CUR] || (() => { }))());
+  requestAnimationFrame(() => ({ overview: renderOverview, analysis: renderAnalysis, orders: renderOrders, customers: renderCustomers, admin: renderAdmin, team: renderAdmin }[CUR] || (() => { }))());
 }
 
 /* source dialog */
@@ -711,7 +765,7 @@ $("#srcForm").addEventListener("submit", async e => {
   if (isAdmin() && $("#srcGlobal").checked) { CFG.sheetUrl = url; CFG.refresh = ref; saveCfg(); LS.del("ovd_url"); LS.del("ovd_refresh"); }
   else { LS.set("ovd_url", url); LS.set("ovd_refresh", ref); }
   $("#dlgSource").close(); setupTimer();
-  if (await loadUrl(url) && CUR === "admin") renderAdmin();
+  if (await loadUrl(url) && (CUR === "admin" || CUR === "team")) renderAdmin();
 });
 $("#srcFile").onclick = () => $("#srcFileIn").click();
 $("#srcFileIn").onchange = e => {
@@ -735,9 +789,7 @@ $("#acctForm").addEventListener("submit", async e => {
 document.addEventListener("click", e => { if (e.target.closest("[data-close]")) e.target.closest("dialog").close(); });
 $$("dialog").forEach(d => d.addEventListener("mousedown", e => { if (e.target === d) d.close(); }));
 
-/* theme, menu, misc */
-function setTheme(t) { document.documentElement.dataset.theme = t; LS.set("ovd_theme", t); $("#themeBtn").innerHTML = ico(t === "dark" ? "sun" : "moon"); }
-$("#themeBtn").onclick = () => { setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"); if (ME) renderActive(); };
+/* menu, misc */
 $("#menuBtn").onclick = () => document.body.classList.toggle("nav-open");
 $("#scrim").onclick = () => document.body.classList.remove("nav-open");
 $("#filterBtn").onclick = () => $("#filters").classList.toggle("open");
@@ -752,19 +804,16 @@ let rz; window.addEventListener("beforeprint", () => Object.values(charts).forEa
    ============================================================ */
 function enter() {
   $("#login").hidden = true; $("#app").hidden = false;
-  setTheme(document.documentElement.dataset.theme);
-  $("#brandLogo").innerHTML = ico("logo", 22);
   $("#menuBtn").innerHTML = ico("menu"); $("#filterIco").innerHTML = ico("filter", 16);
   $("#refreshBtn").innerHTML = ico("refresh"); $("#sourceBtn").innerHTML = ico("db");
   $("#acctBtn").innerHTML = ico("user", 14) + " Account"; $("#logoutBtn").innerHTML = ico("out", 14) + " Sign out";
-  $("#addUserBtn").innerHTML = ico("plus", 14) + " Add user"; $("#adminSrc").innerHTML = ico("db", 16) + " Configure data source";
+  $("#adminSrc").innerHTML = ico("db", 16) + " Configure data source";
   $("#dlCfg").innerHTML = ico("down", 16) + " Download users.json"; $("#impCfg").innerHTML = ico("up", 16) + " Import";
   setupShell(); route();
   const url = getUrl();
   if (url) loadUrl(url, true).then(() => setupTimer()); else setupTimer();
 }
 (async function boot() {
-  $("#loginLogo").innerHTML = ico("logo", 28);
   if (!window.crypto?.subtle) {
     $("#login").hidden = false; $("#lErr").textContent = "Secure context required: open this page over https:// or http://localhost."; $("#lBtn").disabled = true; return;
   }
